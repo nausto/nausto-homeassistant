@@ -13,7 +13,7 @@ from homeassistant.helpers import device_registry, entity_registry, issue_regist
 
 from .client import Client
 from .control import ControlRuntime, digest
-from .const import ALARM_LANE_MS, INTERVAL_SECONDS, MAX_ATTEMPTS, PRIORITY_LIMITS, REQUEST_INTERVAL_MS, WAKE_MS
+from .const import ALARM_LANE_MS, INTERVAL_SECONDS, PRIORITY_LIMITS, REQUEST_INTERVAL_MS, WAKE_MS
 from .entities import discovery_settings, in_area, include_discovered, metadata, snapshots
 from .live import Lane, Live, Values, live_url
 from .mapping import catalog, discovery, instant, kind, reading
@@ -239,7 +239,7 @@ class Runtime:
             if not await self.actuation.wants_nonce() and (not self.selected or not await self.db(self.store.has_urgent)):
                 return
             control = await self.db(self.store.get, "control", {"attempts": 0, "retry_at": 0, "failure": None})
-            if control["failure"] in ("unauthorized", "rejected", "attempts_exhausted"):
+            if control["failure"] in ("unauthorized", "rejected"):
                 return
             last = await self.db(self.store.get, "last_request", 0)
             due = max(last + REQUEST_INTERVAL_MS, control["retry_at"])
@@ -290,10 +290,10 @@ class Runtime:
                     self.entry.async_start_reauth(self.hass)
                     self.reauth_requested = True
                 return
-            if control["failure"] in ("rejected", "attempts_exhausted"):
+            if control["failure"] == "rejected":
                 return
             last = await self.db(self.store.get, "last_request", 0)
-            if now - last < REQUEST_INTERVAL_MS or now < control["retry_at"] or control["attempts"] >= MAX_ATTEMPTS:
+            if now - last < REQUEST_INTERVAL_MS or now < control["retry_at"]:
                 return
             offered = await self.db(self.store.get, "offered")
             last_control = await self.db(self.store.get, "last_control", 0)
@@ -388,8 +388,10 @@ class Runtime:
     async def connection_failed(self, control, result, now):
         """Den vanlige veiens ventetid og feiltilstand; 401 gjelder hele tilkoblingen, også fra et spor."""
         attempts = control["attempts"] + 1
-        failure = "unauthorized" if result.status == 401 else "rejected" if result.status in (400, 403, 409, 413) else "attempts_exhausted" if attempts >= MAX_ATTEMPTS else "connection"
-        delay = min(3600, max(result.retry, 2 ** min(attempts, 11)))
+        # Forbigående feil parkerer aldri: ventetiden dobles opp til én time og følger Retry-After,
+        # og forsøkene fortsetter til et svar godtas (#2658). Varige avvisninger venter som før.
+        failure = "unauthorized" if result.status == 401 else "rejected" if result.status in (400, 403, 409, 413) else "connection"
+        delay = min(3600, max(result.retry, 2 ** min(attempts, 12)))
         await self.db(self.store.set, "control", {"attempts": attempts, "retry_at": now + delay * 1000, "failure": failure})
         self.failure = failure
         if result.status == 401:
@@ -469,7 +471,7 @@ class Runtime:
         key = await self.db(self.store.get, "key")
         generation = await self.db(self.store.get, "generation", 0)
         control = await self.db(self.store.get, "control", {"attempts": 0, "retry_at": 0, "failure": None})
-        if not key or generation != self.generation or control["failure"] in ("unauthorized", "rejected", "attempts_exhausted"):
+        if not key or generation != self.generation or control["failure"] in ("unauthorized", "rejected"):
             return False
         now = time.monotonic()
         waits = []
@@ -574,7 +576,7 @@ class Runtime:
         status = await self.db(self.store.status)
         discarded = await self.db(self.profiles.index.get, "discarded", 0)
         identifier = self.entry.entry_id
-        if self.local_failure or self.actuation.pending_gap or discarded or status["rejected_batches"] or status["gap_observations"] or status["control"]["failure"] in ("rejected", "attempts_exhausted") or await self.db(self.store.get, "control_delivery_rejected", False):
+        if self.local_failure or self.actuation.pending_gap or discarded or status["rejected_batches"] or status["gap_observations"] or status["control"]["failure"] == "rejected" or await self.db(self.store.get, "control_delivery_rejected", False):
             issue_registry.async_create_issue(self.hass, "nausto", identifier, is_fixable=False,
                 severity=issue_registry.IssueSeverity.WARNING, translation_key="delivery")
         else:

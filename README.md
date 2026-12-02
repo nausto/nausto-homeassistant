@@ -94,9 +94,11 @@ Profilen rommer høyst 10 000 observasjoner og 10 MiB, inkludert åpent opptak o
 Målekøen beholder opptak i høyst sju dager. Det åpne målevinduet har 100 observasjoner / 64 KiB;
 kontrollsporet har 32 tilstandspunkter / 64 KiB. Dermed har forseglede målebatcher høyst
 9 868 observasjoner og 10 MiB minus begge 64 KiB-reservene.
-Gamle eller overskytende batcher kasseres hele og telles som datagap. Etter tolv mislykkede
-forsøk beholdes opptaket som avvist. **Konfigurer → Prøv tilkoblingen på nytt** åpner for
-nye forsøk. Home Assistant viser et reparasjonsvarsel ved permanente avvisninger eller tap.
+Gamle eller overskytende batcher kasseres hele og telles som datagap. Nettfeil, tidsavbrudd, 429
+og 5xx stanser aldri leveringen: forsøkene fortsetter med høyst en times mellomrom, eller
+serverens `Retry-After`, til Nausto svarer. Et permanent avvist opptak beholdes som avvist, og
+**Konfigurer → Prøv tilkoblingen på nytt** åpner for nye forsøk. Home Assistant viser et
+reparasjonsvarsel ved permanente avvisninger eller tap.
 Last ned integrasjonens **diagnostikk** for køtellere, gap, feiltype, om sporene og
 liveforbindelsen er i bruk og om livevisningen strømmer, med egne tellere. Diagnostikken har ingen
 paringskode, produsentnøkkel, livebillett, entitetsnavn, verdier eller private nettadresser.

@@ -1,7 +1,7 @@
 """Felles grenser; mottaket settes fra Naustos offentlige profil ved pakking."""
 
 DOMAIN = "nausto"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 # Den faste mottaksadressen (ADR 371). Det tidligere navnet er prosjektets funksjonsadresse, som
 # eldre QR-konvolutter fra Nausto har; de gjelder det samme mottaket.
 ENDPOINT = "https://nausto.no/integrasjoner/sensors/ingest"
@@ -19,7 +19,6 @@ CONTROL_OBSERVATIONS = 32
 QUEUE_OBSERVATIONS = 10000 - MAX_OBSERVATIONS - CONTROL_OBSERVATIONS
 QUEUE_BYTES = 10 * 1024 * 1024 - MAX_BYTES - CONTROL_BYTES
 RETENTION_SECONDS = 7 * 86400
-MAX_ATTEMPTS = 12
 # Serveren tar høyst 240 forespørsler i en klokketime per tilkobling og stenger den i en time over
 # det. Med minst 31 sekunder mellom forespørslene sender adapteren høyst 117 i en time, godt under
 # taket også når nettets forsinkelse varierer.

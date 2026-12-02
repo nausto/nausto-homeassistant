@@ -11,7 +11,7 @@ import sqlite3
 from threading import RLock
 from uuid import UUID, uuid4
 
-from .const import MAX_ATTEMPTS, MAX_BYTES, MAX_OBSERVATIONS, QUEUE_BYTES, QUEUE_OBSERVATIONS, RETENTION_SECONDS
+from .const import MAX_BYTES, MAX_OBSERVATIONS, QUEUE_BYTES, QUEUE_OBSERVATIONS, RETENTION_SECONDS
 
 
 # Kontraktens SI-enheter. To minutter er kortere enn minste ferskhetsvalg på fem minutter.
@@ -78,6 +78,12 @@ class Store:
             # en eldre versjon leser og skriver køen som før.
             if "alarm_at" not in {row[1] for row in self.db.execute("pragma table_info(batches)")}:
                 self.db.execute("alter table batches add column alarm_at integer")
+            # En eldre utgave parkerte køen og tilkoblingen etter tolv forbigående feil (#2658). De tar
+            # opp igjen sendingen fra oppstarten med forsøkene i behold, så ventetiden står på én time.
+            self.db.execute("update batches set rejected=null,retry_at=0 where rejected='attempts_exhausted'")
+            control = self.get("control")
+            if isinstance(control, dict) and control.get("failure") == "attempts_exhausted":
+                self.set("control", control | {"retry_at": 0, "failure": "connection"})
 
     @contextmanager
     def transaction(self):
@@ -341,8 +347,8 @@ class Store:
             if row is None:
                 return
             attempts = row[0] + 1
-            reason = ("rejected" if status in (400, 403, 409, 413) else "attempts_exhausted" if attempts >= MAX_ATTEMPTS else None)
-            delay = min(3600, max(retry_seconds, 2 ** min(attempts, 11)))
+            reason = "rejected" if status in (400, 403, 409, 413) else None
+            delay = min(3600, max(retry_seconds, 2 ** min(attempts, 12)))
             self.db.execute("update batches set attempts=?,retry_at=?,rejected=? where id=?", (attempts, now + delay * 1000, reason, batch_id))
 
     def retry(self):
