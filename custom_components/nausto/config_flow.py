@@ -8,8 +8,9 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers import aiohttp_client, area_registry, instance_id, selector
+from homeassistant.helpers import aiohttp_client, area_registry, entity_registry, instance_id, selector
 
+from . import camera_bridge
 from .client import Client
 from .control import MAX_CONTROLS, candidates as control_candidates, control_catalog, controllable, legacy_controls
 from .const import DOMAIN, MAX_ENTITIES
@@ -27,7 +28,7 @@ def now() -> int:
     return int(time.time() * 1000)
 
 
-def form_schema(available, selected, scope, *, pairing=False, retry=False):
+def form_schema(available, selected, scope, *, pairing=False, retry=False, cameras=False):
     # Sensorer, brytere og lys står i samme liste; ingen egen lov om bord for styring (ADR 310).
     fields = {}
     if pairing:
@@ -42,6 +43,9 @@ def form_schema(available, selected, scope, *, pairing=False, retry=False):
         options=options, multiple=True, mode=selector.SelectSelectorMode.DROPDOWN))
     if retry:
         fields[vol.Optional("retry_failed", default=False)] = selector.BooleanSelector()
+    if cameras:
+        # Kameraene settes opp i egne steg etter sensorvalgene (#2953).
+        fields[vol.Optional("cameras", default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
 
 
@@ -75,6 +79,12 @@ def valid_scope(hass, scope):
     return area is None or (
         not discover_all and isinstance(area, str) and area_registry.async_get(hass).async_get_area(area) is not None
     )
+
+
+def save_camera(profile, token, streams):
+    """Broens nøkkel og WHIP-adressene står privat i profilen, som sensorenes nøkkel."""
+    profile.set("camera_token", token)
+    profile.set("camera_streams", streams)
 
 
 def sharing_options(selected, scope):
@@ -150,7 +160,9 @@ class NaustoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if previous := existing or configured:
                 # Et nytt valg erstatter 0.3.0s lov om bord og de to kontrollistene (ADR 310).
                 kept = {key: value for key, value in previous.data.items() if key not in LEGACY_KEYS}
-                changed = self.hass.config_entries.async_update_entry(previous, data={**kept, **data}, options=options)
+                # Kameravalgene står gjennom ny paring; nøkkelen deres ligger i profilen.
+                changed = self.hass.config_entries.async_update_entry(
+                    previous, data={**kept, **data}, options={**camera_bridge.kept(previous.options), **options})
                 # Oppdateringslytteren laster på nytt når data endres. Nøkkelen ligger privat
                 # utenfor config entry og kan ha endret seg selv om selve skjemaet er likt.
                 if not changed or not previous.update_listeners:
@@ -203,10 +215,108 @@ class NaustoOptionsFlow(config_entries.OptionsFlow):
                 if not errors:
                     if user_input.get("retry_failed"):
                         await self.hass.async_add_executor_job(profile.retry)
-                    return self.async_create_entry(title="", data=sharing_options(chosen, scope))
+                    options = {**camera_bridge.kept(self.config_entry.options), **sharing_options(chosen, scope)}
+                    if user_input.get("cameras"):
+                        self.sharing = options
+                        return await self.async_step_cameras()
+                    return self.async_create_entry(title="", data=options)
                 selected = chosen if isinstance(chosen, list) else selected
-            return self.async_show_form(step_id="init", data_schema=form_schema(available, selected, scope, retry=retry), errors=errors)
+            return self.async_show_form(step_id="init", data_schema=form_schema(available, selected, scope, retry=retry, cameras=True),
+                                        errors=errors)
         finally:
             if profile is not None:
                 await self.hass.async_add_executor_job(profile.close)
             await self.hass.async_add_executor_job(profiles.close)
+
+    async def _camera_profile(self, function):
+        """Les eller skriv kamerabroens nøkkel og Stream-inngangene i den private profilen."""
+        instance = await instance_id.async_get(self.hass)
+        profiles = await self.hass.async_add_executor_job(Profiles, Path(self.hass.config.path(".storage", DOMAIN)), instance)
+        profile = None
+        try:
+            profile = await self.hass.async_add_executor_job(profiles.open, self.config_entry.data["connection_id"])
+            return await self.hass.async_add_executor_job(function, profile)
+        finally:
+            if profile is not None:
+                await self.hass.async_add_executor_job(profile.close)
+            await self.hass.async_add_executor_job(profiles.close)
+
+    async def async_step_cameras(self, user_input=None):
+        """Broens nøkkel fra appen eller kamerafila fra Nausto. Tomt felt beholder den lagrede nøkkelen."""
+        errors = {}
+        stored = await self._camera_profile(lambda profile: (profile.get("camera_token"), profile.get("camera_streams", {})))
+        if user_input is not None:
+            if user_input.get("camera_remove"):
+                await self._camera_profile(lambda profile: save_camera(profile, None, {}))
+                return self.async_create_entry(title="", data={key: value for key, value in self.sharing.items()
+                                                               if key not in camera_bridge.OPTIONS})
+            text = (user_input.get("camera_bridge") or "").strip()
+            token, streams = None, {}
+            try:
+                if text:
+                    token, streams = camera_bridge.bridge_settings(text)
+                    if not streams and token == stored[0] and isinstance(stored[1], dict):
+                        # Nøkkelen alene beholder inngangene fra fila som allerede er lagret.
+                        streams = stored[1]
+                elif stored[0]:
+                    token, streams = stored[0], stored[1] if isinstance(stored[1], dict) else {}
+                else:
+                    raise ValueError("invalid_camera_bridge")
+                client = camera_bridge.CameraClient(aiohttp_client.async_get_clientsession(self.hass), token)
+            except ValueError:
+                errors["camera_bridge"] = "invalid_camera_bridge"
+            if not errors:
+                status, value = await client.plan()
+                if status == 401:
+                    errors["camera_bridge"] = "camera_bridge_rejected"
+                elif value is None:
+                    errors["base"] = "cannot_connect"
+                elif not (found := camera_bridge.plan_cameras(value)):
+                    # Kameraene fra HA legger eieren til i appen; uten kameraer med RTSP-adresse er
+                    # det ingenting å knytte her.
+                    await self._camera_profile(lambda profile: save_camera(profile, token, streams))
+                    options = {key: value for key, value in self.sharing.items() if key not in camera_bridge.OPTIONS}
+                    options["camera_key"] = camera_bridge.camera_key(token, streams)
+                    return self.async_create_entry(title="", data=options)
+                else:
+                    self.camera_settings, self.camera_ids = (token, streams), found
+                    return await self.async_step_camera_entities()
+        fields = {vol.Optional("camera_bridge"): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, multiline=False))}
+        if stored[0]:
+            fields[vol.Optional("camera_remove", default=False)] = selector.BooleanSelector()
+        return self.async_show_form(step_id="cameras", data_schema=vol.Schema(fields), errors=errors)
+
+    async def async_step_camera_entities(self, user_input=None):
+        """Ett kamera i HA for hvert kamera i Nausto, i samme rekkefølge som i appen."""
+        registry = entity_registry.async_get(self.hass)
+        current = camera_bridge.bindings(self.config_entry.options)
+        errors = {}
+        if user_input is not None:
+            chosen = {}
+            for index, camera in enumerate(self.camera_ids, 1):
+                value = user_input.get(f"camera_{index}")
+                if not value:
+                    continue
+                entry = registry.async_get(value) if isinstance(value, str) else None
+                if entry is None or entry.domain != "camera":
+                    errors[f"camera_{index}"] = "camera_unregistered"
+                else:
+                    chosen[camera] = entry.id
+            if not errors and len(set(chosen.values())) != len(chosen):
+                errors["base"] = "camera_duplicate"
+            if not errors:
+                token, streams = self.camera_settings
+                await self._camera_profile(lambda profile: save_camera(profile, token, streams))
+                options = {key: value for key, value in self.sharing.items() if key not in camera_bridge.OPTIONS}
+                options["camera_key"] = camera_bridge.camera_key(token, streams)
+                if chosen:
+                    options["cameras"] = chosen
+                return self.async_create_entry(title="", data=options)
+        fields = {}
+        for index, camera in enumerate(self.camera_ids, 1):
+            entry = registry.async_get(current[camera]) if camera in current else None
+            description = {"suggested_value": entry.entity_id} if entry is not None else None
+            fields[vol.Optional(f"camera_{index}", description=description)] = selector.EntitySelector(
+                selector.EntitySelectorConfig(filter=selector.EntityFilterSelectorConfig(domain="camera")))
+        return self.async_show_form(step_id="camera_entities", data_schema=vol.Schema(fields), errors=errors)

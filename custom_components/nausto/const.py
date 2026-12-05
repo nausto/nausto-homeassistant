@@ -1,12 +1,16 @@
 """Felles grenser; mottaket settes fra Naustos offentlige profil ved pakking."""
 
 DOMAIN = "nausto"
-VERSION = "0.10.0"
+VERSION = "0.14.0"
 # Den faste mottaksadressen (ADR 371). Det tidligere navnet er prosjektets funksjonsadresse, som
 # eldre QR-konvolutter fra Nausto har; de gjelder det samme mottaket.
 ENDPOINT = "https://nausto.no/integrasjoner/sensors/ingest"
 LEGACY_ENDPOINT = "https://xhlmyytzkiwipacspjsg.supabase.co/functions/v1/sensor-ingest"
 PAIR_ENDPOINT = "https://nausto.no/integrasjoner/sensors/pair"
+# Kamerakilden (#2953) bruker broens serverfunksjon (ADR 391) med broens egen nøkkel, aldri
+# sensorenes. Adressen settes fra Naustos API-adresse ved pakking.
+CAMERA_ENDPOINT = "https://api.nausto.no/functions/v1/boat-camera-bridge"
+CAMERA_PATH = "/functions/v1/boat-camera-bridge"
 INGEST_ENDPOINT = "https://nausto.no/integrasjoner/sensors/ingest"
 INGEST_PATH = "/integrasjoner/sensors/ingest"
 MAX_ENTITIES = 64

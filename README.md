@@ -209,6 +209,54 @@ Livevisningen gjør aldri en gammel verdi ny og erstatter ikke batchene: histori
 gjennom HTTPS-mottaket, og køen, sporene og fartsgrensene er de samme. En Nausto-server uten
 livevisning ber aldri om verdiene.
 
+## Kameraer
+
+Fra 0.11.0 kan Home Assistant sende båtens kameraer til Nausto: direktebildet når noen ser på et
+kamera i Nausto, og siste bilde når Nausto ber om det. Kameraet tas fra en kameraentitet i HA, så
+kameraets adresse og pålogging blir i Home Assistant. Ingen Home Assistant-tilgangsnøkkel brukes.
+
+Fra 0.12.0 melder integrasjonen kameraene Home Assistant har, med navn og entitets-ID, aldri
+adressen, og eieren legger dem til i Nausto selv:
+
+1. I Nausto: åpne **Sensorer → Innstillinger → Kameraene → Legg til kamera** og lag broens nøkkel.
+2. Velg **Konfigurer** på Nausto-integrasjonen, kryss av for **Sett opp kameraer etterpå** og
+   lagre sensorvalgene som før.
+3. Lim inn nøkkelen. Feltet kan stå tomt når en nøkkel allerede er lagret.
+4. I Nausto: velg kameraene fra Home Assistant, rommene de ser, og om de bare skal vises når Vakt
+   er på.
+
+Har båten kameraer med RTSP-adresse fra Nausto (kamerafila fra drift), velger du etterpå kameraet i
+Home Assistant for hvert av dem, i samme rekkefølge som under Kameraene i Nausto. Et kamera uten
+valg sendes ikke herfra.
+
+Direktebildet sendes med FFmpeg i Home Assistant til Cloudflare Stream og krever et kamera med
+RTSP-strøm og FFmpeg med WHIP: Home Assistant OS og Container har det fra 2026.7, og Core trenger
+FFmpeg 8.1 eller nyere med WHIP. Bildet kodes om til H.264 i høyst 720p med 15 bilder i sekundet,
+uten lyd, og båtens nett må slippe UDP ut. Siste bilde hentes fra kameraet gjennom Home Assistant,
+nedskaleres til høyst 1280 × 720 og sendes uten metadata. Kamerafila og Stream-adressene lagres
+privat i `config/.storage/nausto/` og vises aldri i diagnostikken. Home Assistant viser et
+reparasjonsvarsel når Nausto avviser nøkkelen, FFmpeg mangler WHIP, et valgt kamera er borte eller
+mangler RTSP-strøm, eller Stream-inngangen mangler. Avkrysningen **Slutt å sende kameraer fra Home
+Assistant** fjerner nøkkelen og kameravalgene.
+
+Fra 0.13.0 henter appen direktebildet om bord rett fra Home Assistant når den kan, uten Cloudflare
+Stream og mobildata. Integrasjonen melder adressen Home Assistant har på båtnettet til Nausto (den
+interne adressen under **Innstillinger → System → Nettverk**, ellers adressen Home Assistant har på
+lokalnettet), og endepunktet `/api/nausto/camera/whep` tar bare imot en kortlivet tillatelse fra
+Nausto for et kamera som er lagt til og tilbudet appen laget. Svaret er signert for økta, så appen
+bruker bare svaret fra Home Assistant. Det krever WebRTC i Home Assistant for kameraet (go2rtc, fra
+2024.11). Nettleseren bruker det bare når den interne adressen er `https://`; ellers, og utenfor
+båten, brukes Stream.
+
+Fra 0.14.0 gir kameraene fra Home Assistant klipp rundt alarmene, som broen om bord. For et kamera
+som ser minst ett rom og har **Klipp når en alarm går** på i Nausto, holder integrasjonen de siste
+om lag 96 sekundene video med FFmpeg i en privat mappe i `/dev/shm` når det er minst 256 MiB ledig
+der, ellers i mappa for midlertidige filer, uten lyd og høyst 96 MiB per kamera. Når en alarm går
+i et rom kameraet ser, settes ett minutt før til ett minutt etter sammen til en MP4 og sendes til
+Nausto. Bufferen slettes når valget slås av, kameraet står av mens Vakt er av, eller
+integrasjonen stopper, og etter et strømbrudd neste gang bufferen startes. På en Raspberry Pi med minnekort og lite `/dev/shm` skrives bufferen til
+kortet hele tiden.
+
 ## English
 
 Add `https://github.com/nausto/nausto-homeassistant` as a custom **Integration** repository in
@@ -306,6 +354,29 @@ every channel arrives. When Nausto says stop, or the connection drops or is rene
 stops and anything waiting is discarded until Nausto asks again. The live view never makes an old
 value new and never replaces the batches: history comes only through HTTPS, and the queue, lanes and
 rate limits are unchanged. A Nausto server without the live view never asks for the values.
+
+From 0.11.0 Home Assistant can also send the boat's cameras to Nausto: the live view while someone
+watches a camera in Nausto, and the latest still when Nausto asks for one. From 0.12.0 it reports
+the cameras Home Assistant has (name and entity ID, never the address), and the owner adds them in
+Nausto: create the bridge key under **Sensors → Settings → Cameras → Add camera**, then under **Configure**
+tick **Set up cameras next** and paste the key. Cameras with an RTSP address from Nausto (the
+camera file) are matched to a Home Assistant camera in the next step. The camera's address and credentials stay in Home
+Assistant, and no Home Assistant access token is used. The live view uses Home Assistant's FFmpeg
+with WHIP to Cloudflare Stream (Home Assistant OS and Container from 2026.7; Core needs FFmpeg 8.1
+or newer with WHIP) and needs an RTSP stream; stills are scaled to at most 1280 × 720 and sent
+without metadata. From 0.13.0 the app plays the live view on board straight from Home Assistant
+when it can, without Stream: the integration reports Home Assistant's address on the boat network,
+and `/api/nausto/camera/whep` accepts only a short-lived grant from Nausto for a camera that was
+added and the offer the app made. The answer is signed for the session, so the app only uses Home
+Assistant's answer. This needs Home Assistant's WebRTC for the camera (go2rtc, from 2024.11);
+otherwise, and away from the boat, Stream is used. From 0.14.0 Home Assistant cameras give clips
+around alarms like the bridge on board: for a camera that sees at least one room and has **Clip
+when an alarm goes off** on in Nausto, the integration keeps the last 96 seconds or so of video,
+without sound and at most 96 MiB per camera, in a private folder in `/dev/shm` when it has 256 MiB
+free, otherwise in the temporary folder, and sends one minute before to one minute after an alarm
+in that room as an MP4. The buffer is deleted when the option is turned off, the camera is off
+while Guard is off, or the integration stops, and after a power cut the next time it starts. On a Raspberry Pi with an SD card and a small
+`/dev/shm`, the buffer is written to the card all the time.
 
 Copyright Nausto. Alle rettigheter forbeholdt. Offentlig kildekode gir ikke i seg selv en
 lisens til annen bruk eller til Naustos merkevare.

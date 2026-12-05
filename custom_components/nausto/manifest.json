@@ -3,10 +3,11 @@
   "name": "Nausto",
   "codeowners": ["@grolub"],
   "config_flow": true,
+  "dependencies": ["http"],
   "documentation": "https://github.com/nausto/nausto-homeassistant#readme",
   "integration_type": "service",
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/nausto/nausto-homeassistant/issues",
   "requirements": [],
-  "version": "0.10.0"
+  "version": "0.14.0"
 }

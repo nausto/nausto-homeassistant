@@ -43,7 +43,30 @@
           "discover_all": "Find new sensors across this installation",
           "discover_area": "Find new sensors in this area",
           "entities": "Sensors, switches and lights for the boat",
-          "retry_failed": "Retry the connection"
+          "retry_failed": "Retry the connection",
+          "cameras": "Set up cameras next"
+        }
+      },
+      "cameras": {
+        "title": "Cameras for Nausto",
+        "description": "Paste the key you created under Cameras in Nausto, or the camera file you received from Nausto. Home Assistant then reports its cameras to Nausto, so you can add them in the app, and sends the live view and the latest still from the boat's cameras in Nausto. Leave the field empty to keep the saved key.",
+        "data": {
+          "camera_bridge": "Key or camera file from Nausto",
+          "camera_remove": "Stop sending cameras from Home Assistant"
+        }
+      },
+      "camera_entities": {
+        "title": "Choose cameras",
+        "description": "Choose the Home Assistant camera for each camera with an RTSP address in Nausto. They are listed in the same order as under Cameras in Nausto. A camera left empty is not sent from Home Assistant. The live view needs a camera with an RTSP stream. Cameras you added from Home Assistant in the app are already matched.",
+        "data": {
+          "camera_1": "Camera 1 in Nausto",
+          "camera_2": "Camera 2 in Nausto",
+          "camera_3": "Camera 3 in Nausto",
+          "camera_4": "Camera 4 in Nausto",
+          "camera_5": "Camera 5 in Nausto",
+          "camera_6": "Camera 6 in Nausto",
+          "camera_7": "Camera 7 in Nausto",
+          "camera_8": "Camera 8 in Nausto"
         }
       }
     },
@@ -51,7 +74,12 @@
       "invalid_scope": "Choose either the entire installation or one existing Home Assistant area.",
       "invalid_entities": "Choose up to 64 supported entities from the list.",
       "source_limit": "These entities use more than 16 sources. Choose fewer devices.",
-      "invalid_controls": "Select up to 16 switches and lights."
+      "invalid_controls": "Select up to 16 switches and lights.",
+      "invalid_camera_bridge": "The key could not be read. Paste the whole key or camera file from Nausto.",
+      "camera_bridge_rejected": "Nausto did not recognise this key. Create a new key under Cameras in Nausto.",
+      "cannot_connect": "Could not reach Nausto. Check your internet connection and try again.",
+      "camera_unregistered": "This camera has no unique ID in Home Assistant and cannot be chosen. Choose a camera set up in the user interface.",
+      "camera_duplicate": "Choose each Home Assistant camera only once."
     }
   },
   "exceptions": {
@@ -66,6 +94,22 @@
     "delivery": {
       "title": "Sensor sharing needs attention",
       "description": "Open the Nausto integration and download its diagnostics for queue and data gap counts. Configure lets you retry rejected deliveries. Reported data gaps cannot be recovered."
+    },
+    "camera_token": {
+      "title": "Nausto no longer accepts the camera key",
+      "description": "The cameras are not sent until a new key is saved. Create a new key under Cameras in Nausto and paste it under Configure → Set up cameras next."
+    },
+    "camera_whip": {
+      "title": "The live view needs FFmpeg with WHIP",
+      "description": "FFmpeg in Home Assistant cannot send WHIP, which the live view to Nausto uses. Home Assistant OS and Container include it from 2026.7. Home Assistant Core needs FFmpeg 8.1 or newer with WHIP."
+    },
+    "camera_source": {
+      "title": "A camera for Nausto is unavailable",
+      "description": "A camera Nausto shows no longer exists in Home Assistant, is disabled or has no RTSP stream. Choose the camera again in Nausto or under Configure → Set up cameras next."
+    },
+    "camera_stream": {
+      "title": "The live view is missing its Stream input",
+      "description": "Nausto asked for the live view, but the camera's Stream input is not known here. Paste the whole camera file from Nausto under Configure → Set up cameras next, or remove the camera and add it again in Nausto."
     }
   }
 }

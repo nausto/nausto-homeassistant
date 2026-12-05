@@ -43,7 +43,30 @@
           "discover_all": "Finn nye sensorer i hele installasjonen",
           "discover_area": "Finn nye sensorer i dette området",
           "entities": "Sensorer, brytere og lys til båten",
-          "retry_failed": "Prøv tilkoblingen på nytt"
+          "retry_failed": "Prøv tilkoblingen på nytt",
+          "cameras": "Sett opp kameraer etterpå"
+        }
+      },
+      "cameras": {
+        "title": "Kameraer til Nausto",
+        "description": "Lim inn nøkkelen du laget under Kameraene i Nausto, eller kamerafila du har fått fra Nausto. Home Assistant melder da kameraene sine til Nausto, så du kan legge dem til i appen, og sender direktebildet og siste bilde fra kameraene båten har i Nausto. La feltet stå tomt for å beholde nøkkelen som er lagret.",
+        "data": {
+          "camera_bridge": "Nøkkel eller kamerafil fra Nausto",
+          "camera_remove": "Slutt å sende kameraer fra Home Assistant"
+        }
+      },
+      "camera_entities": {
+        "title": "Velg kameraene",
+        "description": "Velg kameraet i Home Assistant for hvert kamera med RTSP-adresse i Nausto. Kameraene står i samme rekkefølge som under Kameraene i Nausto. Et kamera uten valg sendes ikke fra Home Assistant. Direktebildet krever et kamera med RTSP-strøm. Kameraene du har lagt til fra Home Assistant i appen, er alt valgt.",
+        "data": {
+          "camera_1": "Kamera 1 i Nausto",
+          "camera_2": "Kamera 2 i Nausto",
+          "camera_3": "Kamera 3 i Nausto",
+          "camera_4": "Kamera 4 i Nausto",
+          "camera_5": "Kamera 5 i Nausto",
+          "camera_6": "Kamera 6 i Nausto",
+          "camera_7": "Kamera 7 i Nausto",
+          "camera_8": "Kamera 8 i Nausto"
         }
       }
     },
@@ -51,7 +74,12 @@
       "invalid_scope": "Velg enten hele installasjonen eller ett område som finnes i Home Assistant.",
       "invalid_entities": "Velg høyst 64 støttede entiteter fra listen.",
       "source_limit": "Entitetene kommer fra flere enn 16 kilder. Velg færre enheter.",
-      "invalid_controls": "Velg høyst 16 brytere og lys."
+      "invalid_controls": "Velg høyst 16 brytere og lys.",
+      "invalid_camera_bridge": "Nøkkelen kunne ikke leses. Lim inn hele nøkkelen eller kamerafila fra Nausto.",
+      "camera_bridge_rejected": "Nausto kjente ikke igjen nøkkelen. Lag en ny nøkkel under Kameraene i Nausto.",
+      "cannot_connect": "Kunne ikke nå Nausto. Kontroller internettforbindelsen og prøv igjen.",
+      "camera_unregistered": "Kameraet har ingen fast ID i Home Assistant og kan ikke velges. Velg et kamera som er satt opp i brukergrensesnittet.",
+      "camera_duplicate": "Velg hvert kamera i Home Assistant bare én gang."
     }
   },
   "exceptions": {
@@ -66,6 +94,22 @@
     "delivery": {
       "title": "Sensordeling trenger oppfølging",
       "description": "Åpne Nausto-integrasjonen og last ned diagnostikk for kø og datagap. Konfigurer lar deg prøve avviste sendinger igjen. Et rapportert datagap kan ikke gjenopprettes."
+    },
+    "camera_token": {
+      "title": "Nausto godtar ikke lenger kameranøkkelen",
+      "description": "Kameraene sendes ikke før en ny nøkkel er lagt inn. Lag en ny nøkkel under Kameraene i Nausto og lim den inn under Konfigurer → Sett opp kameraer etterpå."
+    },
+    "camera_whip": {
+      "title": "Direktebildet krever FFmpeg med WHIP",
+      "description": "FFmpeg i Home Assistant kan ikke sende WHIP, som direktebildet til Nausto bruker. Home Assistant OS og Container har det fra 2026.7. Home Assistant Core trenger FFmpeg 8.1 eller nyere med WHIP."
+    },
+    "camera_source": {
+      "title": "Et kamera til Nausto er utilgjengelig",
+      "description": "Et kamera Nausto viser, finnes ikke lenger i Home Assistant, er slått av eller har ingen RTSP-strøm. Velg kameraet på nytt i Nausto eller under Konfigurer → Sett opp kameraer etterpå."
+    },
+    "camera_stream": {
+      "title": "Direktebildet mangler Stream-inngangen",
+      "description": "Nausto ba om direktebildet, men Stream-inngangen til kameraet er ikke kjent her. Lim inn hele kamerafila fra Nausto under Konfigurer → Sett opp kameraer etterpå, eller fjern kameraet og legg det til på nytt i Nausto."
     }
   }
 }

@@ -17,5 +17,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
                            **await hass.async_add_executor_job(runtime.actuation.storage.status)},
         # Prioritert sendevei og liveforbindelse som tilstand og tellere; aldri billetten.
         "live": runtime.live_status(),
+        # Kamerakilden: tilstand og tellere, aldri kamera, adresse eller nøkkel.
+        "camera": runtime.camera.status() if runtime.camera is not None else {"cameras": 0},
         **counters,
     }

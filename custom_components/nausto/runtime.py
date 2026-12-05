@@ -11,6 +11,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers import device_registry, entity_registry, issue_registry
 
+from . import camera_bridge, camera_local
 from .client import Client
 from .control import ControlRuntime, digest
 from .const import ALARM_LANE_MS, INTERVAL_SECONDS, PRIORITY_LIMITS, REQUEST_INTERVAL_MS, WAKE_MS
@@ -60,6 +61,8 @@ class Runtime:
         self.wake_at = None
         url = live_url(client.pair_endpoint)
         self.live = Live(client.session, url, self.request_wake, allowed=self.live_channels) if url else None
+        # Kamerakilden (#2953) har egen nøkkel og egen serverfunksjon og deler bare HTTP-økta.
+        self.camera = None
 
     async def db(self, function, *args):
         return await self.hass.async_add_executor_job(function, *args)
@@ -86,6 +89,27 @@ class Runtime:
         await self.tick()
         await self.maintain_delivery()
         await self.health()
+        await self.start_camera()
+
+    async def start_camera(self):
+        """Broen når nøkkelen er lagret i profilen: den melder kameraentitetene HA har, og sender
+        kameraene eieren har lagt til i appen og dem som er knyttet til en kameraentitet her."""
+        camera_bridge.clear_problems(self.hass, self.entry.entry_id)
+        token = await self.db(self.store.get, "camera_token")
+        chosen = camera_bridge.bindings(self.entry.options)
+        if not token:
+            return
+        try:
+            client = camera_bridge.CameraClient(self.client.session, token)
+        except ValueError:
+            self.local_failure = True
+            return
+        streams = await self.db(self.store.get, "camera_streams", {})
+        self.camera = camera_bridge.CameraBridge(self.hass, self.entry, client, chosen,
+                                                 streams if isinstance(streams, dict) else {})
+        # Direktebildet rett fra HA på båtnettet (ADR 393): endepunktet godtar tillatelser til broens kameraer.
+        camera_local.register(self.hass, self.entry.entry_id, self.camera.local)
+        self.camera.task = self.entry.async_create_background_task(self.hass, self.camera.run(), "nausto-camera")
 
     async def refresh(self):
         async with self.scanning:
@@ -594,6 +618,11 @@ class Runtime:
     async def async_stop(self):
         self.stopped = True
         self.actuation.stopped = True
+        if self.camera is not None:
+            # FFmpeg-prosessene og øktene på båtnettet stoppes før noe annet, så direktebildet ikke går
+            # videre etter avslutning.
+            camera_local.unregister(self.hass, self.entry.entry_id)
+            await self.camera.stop()
         if self.delivery_wakeup is not None:
             self.delivery_wakeup.cancel()
             self.delivery_wakeup = None
